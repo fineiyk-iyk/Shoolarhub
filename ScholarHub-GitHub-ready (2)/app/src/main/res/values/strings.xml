@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">ScholarHub</string>
+    <string name="tagline">Academic Companion &amp; Campus Management</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="nav_dashboard">Home</string>
+    <string name="nav_courses">Courses</string>
+    <string name="nav_schedule">Schedule</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_results">Records</string>
+    <string name="nav_admin">Admin</string>
+    <string name="nav_profile">Profile</string>
+    <string name="notification_channel_name">Academic Reminders</string>
+    <string name="notification_channel_desc">Lecture, examination, assignment, and study goal reminders</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

@@ -1,0 +1,907 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== HARDENED PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrapEmail() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'iykjoseph220@gmail.com';
+    }
+
+    function hasAdminDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function adminRole() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapEmail() || (hasAdminDoc() && adminRole() == 'SUPER_ADMIN');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (hasAdminDoc() && adminRole() in ['SUPER_ADMIN', 'INSTITUTION_ADMIN']);
+    }
+
+    function isLecturer() {
+      return isAdmin() || (isSignedIn() && exists(/databases/$(database)/documents/lecturer_roles/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidAdminUidList(data) {
+      return !('adminUids' in data) || (data.adminUids is list && data.adminUids.size() <= 20);
+    }
+
+    // ==================== SYSTEM CONFIG & RBAC ====================
+    match /system_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isSignedIn() && (isBootstrapEmail() || resource.data.claimedByUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+        configId == 'bootstrap' &&
+        !exists(/databases/$(database)/documents/system_config/bootstrap) &&
+        incoming().keys().hasAll(['claimedByUid', 'claimedByEmail', 'createdAt']) &&
+        incoming().keys().hasOnly(['claimedByUid', 'claimedByEmail', 'createdAt']) &&
+        incoming().claimedByUid == request.auth.uid &&
+        isValidString(incoming().claimedByEmail, 3, 200) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isSuperAdmin() &&
+        incoming().claimedByUid == existing().claimedByUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isSignedIn() && (isBootstrapEmail() || resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(adminUid) &&
+        incoming().keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'role', 'institutionId', 'createdAt']) &&
+        incoming().uid == adminUid &&
+        isValidString(incoming().email, 3, 200) &&
+        incoming().role in ['SUPER_ADMIN', 'INSTITUTION_ADMIN'] &&
+        (!('institutionId' in incoming()) || isValidString(incoming().institutionId, 0, 128)) &&
+        isValidTimestamp(incoming().createdAt) &&
+        (
+          isBootstrapEmail() ||
+          isSuperAdmin() ||
+          (request.auth.uid == adminUid && incoming().role == 'SUPER_ADMIN' && !exists(/databases/$(database)/documents/system_config/bootstrap))
+        );
+      allow update: if isSuperAdmin() &&
+        isValidId(adminUid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().role in ['SUPER_ADMIN', 'INSTITUTION_ADMIN'];
+      allow delete: if isSuperAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    match /lecturer_roles/{lecturerUid} {
+      allow get: if isSignedIn() && isValidId(lecturerUid) && (request.auth.uid == lecturerUid || isAdmin());
+      allow list: if isSignedIn() && (
+        isBootstrapEmail() ||
+        resource.data.uid == request.auth.uid ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create, update: if isAdmin() &&
+        isValidId(lecturerUid) &&
+        incoming().keys().hasAll(['uid', 'email', 'institutionId', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'institutionId', 'adminUids', 'createdAt']) &&
+        incoming().uid == lecturerUid &&
+        isValidString(incoming().email, 3, 200) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().createdAt);
+      allow delete: if isAdmin() && isValidId(lecturerUid);
+    }
+
+    // ==================== A. USERS ====================
+    function isValidUser(data) {
+      return isValidString(data.userId, 1, 128) &&
+        isValidString(data.fullName, 1, 120) &&
+        isValidString(data.email, 3, 200) &&
+        data.role in ['SUPER_ADMIN', 'INSTITUTION_ADMIN', 'LECTURER', 'STUDENT'] &&
+        data.accountStatus in ['ACTIVE', 'SUSPENDED'] &&
+        (!('phoneNumber' in data) || isValidString(data.phoneNumber, 0, 40)) &&
+        (!('profilePhoto' in data) || isValidString(data.profilePhoto, 0, 500)) &&
+        (!('matricNumber' in data) || isValidString(data.matricNumber, 0, 64)) &&
+        (!('institutionId' in data) || isValidString(data.institutionId, 0, 128)) &&
+        (!('facultyId' in data) || isValidString(data.facultyId, 0, 128)) &&
+        (!('departmentId' in data) || isValidString(data.departmentId, 0, 128)) &&
+        (!('programme' in data) || isValidString(data.programme, 0, 120)) &&
+        (!('level' in data) || isValidString(data.level, 0, 40)) &&
+        (!('academicSession' in data) || isValidString(data.academicSession, 0, 40)) &&
+        (!('semester' in data) || isValidString(data.semester, 0, 40)) &&
+        isValidAdminUidList(data) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().keys().hasAll(['userId', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'fullName', 'email', 'phoneNumber', 'profilePhoto', 'matricNumber',
+          'institutionId', 'facultyId', 'departmentId', 'programme', 'level',
+          'academicSession', 'semester', 'role', 'accountStatus', 'adminUids',
+          'createdAt', 'updatedAt'
+        ]) &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().userId == request.auth.uid &&
+            incoming().accountStatus == 'ACTIVE' &&
+            (
+              incoming().role == 'STUDENT' ||
+              isBootstrapEmail() ||
+              (incoming().role == 'SUPER_ADMIN' && !exists(/databases/$(database)/documents/system_config/bootstrap))
+            )
+          )
+        );
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phoneNumber', 'profilePhoto', 'matricNumber',
+              'institutionId', 'facultyId', 'departmentId', 'programme',
+              'level', 'academicSession', 'semester', 'adminUids', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId) && userId != request.auth.uid;
+
+      // ==================== P. READING TRACKER (USER SUBCOLLECTION) ====================
+      match /reading_trackers/{trackerId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(trackerId) &&
+          incoming().studentId == userId &&
+          isValidString(incoming().readingTitle, 1, 150) &&
+          incoming().goalType in ['DAILY', 'WEEKLY'] &&
+          incoming().targetPages is int && incoming().targetPages >= 1 && incoming().targetPages <= 10000 &&
+          incoming().completedPages is int && incoming().completedPages >= 0 && incoming().completedPages <= 10000 &&
+          incoming().progressPercentage is int && incoming().progressPercentage >= 0 && incoming().progressPercentage <= 100 &&
+          incoming().status in ['ACTIVE', 'COMPLETED'] &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(trackerId) &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().targetPages is int && incoming().targetPages >= 1 &&
+          incoming().completedPages is int && incoming().completedPages >= 0 &&
+          incoming().progressPercentage is int && incoming().progressPercentage >= 0 && incoming().progressPercentage <= 100 &&
+          incoming().status in ['ACTIVE', 'COMPLETED'] &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(trackerId);
+      }
+
+      // ==================== Q. PERSONAL NOTES (USER SUBCOLLECTION) ====================
+      match /personal_notes/{noteId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(noteId) &&
+          incoming().studentId == userId &&
+          isValidString(incoming().title, 1, 150) &&
+          isValidString(incoming().content, 1, 20000) &&
+          (!('tags' in incoming()) || (incoming().tags is list && incoming().tags.size() <= 15)) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(noteId) &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidString(incoming().title, 1, 150) &&
+          isValidString(incoming().content, 1, 20000) &&
+          (!('tags' in incoming()) || (incoming().tags is list && incoming().tags.size() <= 15)) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(noteId);
+      }
+
+      // ==================== R. STUDENT ACADEMIC CALENDAR (USER SUBCOLLECTION) ====================
+      match /calendar_events/{eventId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(eventId) &&
+          incoming().studentId == userId &&
+          isValidString(incoming().title, 1, 150) &&
+          isValidString(incoming().eventDate, 4, 40) &&
+          isValidString(incoming().startTime, 1, 30) &&
+          isValidString(incoming().endTime, 1, 30) &&
+          incoming().eventType in ['LECTURE', 'EXAM', 'ASSIGNMENT', 'REGISTRATION', 'SCHOOL_EVENT', 'PERSONAL'] &&
+          incoming().reminderEnabled is bool &&
+          isValidTimestamp(incoming().createdAt);
+        allow update: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(eventId) &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidString(incoming().title, 1, 150) &&
+          incoming().eventType in ['LECTURE', 'EXAM', 'ASSIGNMENT', 'REGISTRATION', 'SCHOOL_EVENT', 'PERSONAL'] &&
+          incoming().reminderEnabled is bool;
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(eventId);
+      }
+
+      // ==================== IMPORTANT DOCUMENTS VAULT ====================
+      match /important_documents/{docId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(docId) &&
+          incoming().studentId == userId &&
+          isValidString(incoming().title, 1, 150) &&
+          isValidString(incoming().category, 1, 60) &&
+          isValidString(incoming().fileName, 1, 200) &&
+          isValidString(incoming().fileUri, 1, 1000) &&
+          isValidTimestamp(incoming().createdAt);
+        allow update: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(docId) &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+      }
+
+      // ==================== FAVORITE HANDOUTS ====================
+      match /favorite_materials/{materialId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(materialId) &&
+          incoming().materialId == materialId &&
+          isValidString(incoming().courseCode, 1, 32) &&
+          isValidString(incoming().title, 1, 200) &&
+          isValidTimestamp(incoming().createdAt);
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(materialId);
+      }
+    }
+
+    // ==================== B. INSTITUTIONS ====================
+    function isValidInstitution(data) {
+      return isValidString(data.institutionName, 2, 160) &&
+        isValidString(data.institutionCode, 2, 32) &&
+        isValidString(data.activeSession, 4, 40) &&
+        (!('institutionLogo' in data) || isValidString(data.institutionLogo, 0, 500)) &&
+        (!('address' in data) || isValidString(data.address, 0, 300)) &&
+        (!('contactEmail' in data) || isValidString(data.contactEmail, 0, 200)) &&
+        (!('activeSemester' in data) || isValidString(data.activeSemester, 1, 40)) &&
+        (!('academicSessions' in data) || (data.academicSessions is list && data.academicSessions.size() <= 30)) &&
+        isValidAdminUidList(data) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /institutions/{institutionId} {
+      allow get: if isSignedIn() && isValidId(institutionId);
+      allow list: if isSignedIn() && resource.data.institutionCode is string;
+      allow create: if isAdmin() && isValidId(institutionId) && isValidInstitution(incoming());
+      allow update: if isAdmin() &&
+        isValidId(institutionId) &&
+        isValidInstitution(incoming()) &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isSuperAdmin() && isValidId(institutionId);
+    }
+
+    // ==================== C. FACULTIES & DEPARTMENTS ====================
+    match /faculties/{facultyId} {
+      allow get: if isSignedIn() && isValidId(facultyId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isAdmin() &&
+        isValidId(facultyId) &&
+        isValidString(incoming().facultyName, 2, 160) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isAdmin() &&
+        isValidId(facultyId) &&
+        isValidString(incoming().facultyName, 2, 160) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(facultyId);
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isSignedIn() && isValidId(departmentId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isAdmin() &&
+        isValidId(departmentId) &&
+        isValidString(incoming().departmentName, 2, 160) &&
+        isValidString(incoming().facultyId, 1, 128) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isAdmin() &&
+        isValidId(departmentId) &&
+        isValidString(incoming().departmentName, 2, 160) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(departmentId);
+    }
+
+    // ==================== D. COURSES & REGISTRATIONS ====================
+    match /courses/{courseId} {
+      allow get: if isSignedIn() && isValidId(courseId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isAdmin() &&
+        isValidId(courseId) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().courseTitle, 2, 160) &&
+        incoming().creditUnit is int && incoming().creditUnit >= 0 && incoming().creditUnit <= 24 &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().departmentId, 1, 128) &&
+        isValidString(incoming().level, 1, 40) &&
+        isValidString(incoming().semester, 1, 40) &&
+        isValidString(incoming().academicSession, 4, 40) &&
+        (!('lecturerIds' in incoming()) || (incoming().lecturerIds is list && incoming().lecturerIds.size() <= 20)) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isAdmin() &&
+        isValidId(courseId) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().courseTitle, 2, 160) &&
+        incoming().creditUnit is int && incoming().creditUnit >= 0 && incoming().creditUnit <= 24 &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(courseId);
+    }
+
+    match /course_registrations/{registrationId} {
+      allow get: if isSignedIn() && isValidId(registrationId) && (
+        existing().studentId == request.auth.uid || isAdmin() || isLecturer()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isSignedIn() &&
+        isValidId(registrationId) &&
+        (incoming().studentId == request.auth.uid || isAdmin()) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().courseTitle, 2, 160) &&
+        incoming().creditUnit is int && incoming().creditUnit >= 0 && incoming().creditUnit <= 24 &&
+        incoming().status in ['REGISTERED', 'DROPPED'] &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() &&
+        isValidId(registrationId) &&
+        (existing().studentId == request.auth.uid || isAdmin()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().courseId == existing().courseId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['REGISTERED', 'DROPPED'] &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isSignedIn() && isValidId(registrationId) && (existing().studentId == request.auth.uid || isAdmin());
+    }
+
+    // ==================== E. LECTURERS ====================
+    match /lecturers/{lecturerId} {
+      allow get: if isSignedIn() && isValidId(lecturerId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isAdmin() &&
+        isValidId(lecturerId) &&
+        isValidString(incoming().fullName, 2, 120) &&
+        isValidString(incoming().email, 3, 200) &&
+        isValidString(incoming().departmentId, 1, 128) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isAdmin() &&
+        isValidId(lecturerId) &&
+        isValidString(incoming().fullName, 2, 120) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(lecturerId);
+    }
+
+    // ==================== F. LECTURE TIMETABLE ====================
+    match /lectures/{lectureId} {
+      allow get: if isSignedIn() && isValidId(lectureId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isLecturer() &&
+        isValidId(lectureId) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().courseTitle, 2, 160) &&
+        isValidString(incoming().lecturerName, 2, 120) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().dayOfWeek, 3, 20) &&
+        isValidString(incoming().lectureDate, 4, 40) &&
+        isValidString(incoming().startTime, 2, 20) &&
+        isValidString(incoming().endTime, 2, 20) &&
+        isValidString(incoming().building, 1, 120) &&
+        isValidString(incoming().hall, 1, 120) &&
+        incoming().status in ['SCHEDULED', 'RESCHEDULED', 'CANCELLED'] &&
+        incoming().createdBy == request.auth.uid &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isLecturer() &&
+        isValidId(lectureId) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['SCHEDULED', 'RESCHEDULED', 'CANCELLED'] &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isLecturer() && isValidId(lectureId);
+    }
+
+    // ==================== G. EXAMINATIONS ====================
+    match /examinations/{examId} {
+      allow get: if isSignedIn() && isValidId(examId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isAdmin() &&
+        isValidId(examId) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().courseTitle, 2, 160) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().examDate, 4, 40) &&
+        incoming().examEpochMillis is int &&
+        isValidString(incoming().startTime, 2, 20) &&
+        isValidString(incoming().endTime, 2, 20) &&
+        isValidString(incoming().building, 1, 120) &&
+        isValidString(incoming().hall, 1, 120) &&
+        isValidString(incoming().examinationType, 2, 60) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isAdmin() &&
+        isValidId(examId) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(examId);
+    }
+
+    // ==================== H. ASSESSMENTS, ANSWER KEYS & SUBMISSIONS ====================
+    match /assessments/{assessmentId} {
+      allow get: if isSignedIn() && isValidId(assessmentId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isLecturer() &&
+        isValidId(assessmentId) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().lecturerId, 1, 128) &&
+        isValidString(incoming().assessmentTitle, 2, 160) &&
+        incoming().assessmentType in ['QUIZ', 'TEST', 'CA', 'EXAMINATION'] &&
+        incoming().questions is list && incoming().questions.size() <= 100 &&
+        incoming().durationMinutes is int && incoming().durationMinutes >= 1 && incoming().durationMinutes <= 600 &&
+        incoming().totalMarks is int && incoming().totalMarks >= 1 &&
+        incoming().passMarks is int && incoming().passMarks >= 0 &&
+        incoming().published is bool &&
+        incoming().answersReleased is bool &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isLecturer() &&
+        isValidId(assessmentId) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().assessmentType in ['QUIZ', 'TEST', 'CA', 'EXAMINATION'];
+      allow delete: if isLecturer() && isValidId(assessmentId);
+
+      // Answer key cannot be read by a student until they have submitted AND answersReleased is true
+      match /answer_keys/{keyId} {
+        allow get: if isSignedIn() && isValidId(keyId) && (
+          isLecturer() ||
+          (
+            exists(/databases/$(database)/documents/assessment_submissions/$(assessmentId + '_' + request.auth.uid)) &&
+            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.answersReleased == true
+          )
+        );
+        allow list: if isSignedIn() && isBootstrapEmail();
+        allow create, update: if isLecturer() &&
+          isValidId(keyId) &&
+          incoming().assessmentId == assessmentId &&
+          incoming().correctAnswers is map &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isLecturer() && isValidId(keyId);
+      }
+    }
+
+    match /assessment_submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId) && (
+        existing().studentId == request.auth.uid || existing().lecturerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        resource.data.lecturerId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isSignedIn() &&
+        isValidId(submissionId) &&
+        incoming().studentId == request.auth.uid &&
+        submissionId == (incoming().assessmentId + '_' + request.auth.uid) &&
+        isValidString(incoming().assessmentId, 1, 128) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().lecturerId, 1, 128) &&
+        incoming().status in ['IN_PROGRESS', 'SUBMITTED'] &&
+        incoming().obtainedMarks is int && incoming().obtainedMarks >= 0 &&
+        incoming().totalMarks is int && incoming().totalMarks >= 1 &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() &&
+        isValidId(submissionId) &&
+        incoming().studentId == existing().studentId &&
+        incoming().assessmentId == existing().assessmentId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isLecturer() ||
+          (
+            existing().studentId == request.auth.uid &&
+            existing().status == 'IN_PROGRESS' &&
+            incoming().status in ['IN_PROGRESS', 'SUBMITTED'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['answers', 'status', 'obtainedMarks', 'submittedAt', 'updatedAt'])
+          )
+        ) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(submissionId);
+    }
+
+    // ==================== I. RESULTS & EXAMINATION RECORDS ====================
+    function isValidResult(data) {
+      return isValidString(data.studentId, 1, 128) &&
+        isValidString(data.institutionId, 1, 128) &&
+        isValidString(data.courseId, 1, 128) &&
+        isValidString(data.courseCode, 2, 32) &&
+        isValidString(data.courseTitle, 2, 160) &&
+        data.continuousAssessmentScore is number && data.continuousAssessmentScore >= 0 && data.continuousAssessmentScore <= 100 &&
+        data.examinationScore is number && data.examinationScore >= 0 && data.examinationScore <= 100 &&
+        data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100 &&
+        isValidString(data.grade, 1, 10) &&
+        data.gradePoint is number && data.gradePoint >= 0 && data.gradePoint <= 10 &&
+        data.creditUnit is int && data.creditUnit >= 0 && data.creditUnit <= 24 &&
+        isValidString(data.academicSession, 4, 40) &&
+        isValidString(data.semester, 1, 40) &&
+        data.recordSource in ['OFFICIAL', 'PERSONAL_ESTIMATE'] &&
+        data.publicationStatus in ['DRAFT', 'PUBLISHED'] &&
+        isValidAdminUidList(data) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /results/{resultId} {
+      allow get: if isSignedIn() && isValidId(resultId) && (
+        existing().studentId == request.auth.uid || isAdmin() || isLecturer()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isSignedIn() &&
+        isValidId(resultId) &&
+        isValidResult(incoming()) &&
+        (
+          isAdmin() ||
+          (incoming().studentId == request.auth.uid && incoming().recordSource == 'PERSONAL_ESTIMATE' && incoming().publicationStatus == 'DRAFT')
+        );
+      allow update: if isSignedIn() &&
+        isValidId(resultId) &&
+        isValidResult(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().studentId == request.auth.uid &&
+            existing().recordSource == 'PERSONAL_ESTIMATE' &&
+            incoming().recordSource == 'PERSONAL_ESTIMATE' &&
+            incoming().publicationStatus == 'DRAFT'
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(resultId) && (
+        isAdmin() || (existing().studentId == request.auth.uid && existing().recordSource == 'PERSONAL_ESTIMATE')
+      );
+    }
+
+    // ==================== J. HANDOUTS & STUDY MATERIALS ====================
+    match /handouts/{materialId} {
+      allow get: if isSignedIn() && isValidId(materialId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isLecturer() &&
+        isValidId(materialId) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().semester, 1, 40) &&
+        isValidString(incoming().title, 2, 200) &&
+        isValidString(incoming().fileUrl, 1, 1000) &&
+        isValidString(incoming().fileType, 1, 40) &&
+        incoming().fileSize is int && incoming().fileSize >= 0 &&
+        incoming().uploadedBy == request.auth.uid &&
+        incoming().accessLevel in ['INSTITUTION', 'DEPARTMENT', 'COURSE'] &&
+        isValidTimestamp(incoming().uploadedAt);
+      allow update: if isLecturer() &&
+        isValidId(materialId) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().uploadedBy == existing().uploadedBy &&
+        incoming().uploadedAt == existing().uploadedAt;
+      allow delete: if isLecturer() && isValidId(materialId);
+    }
+
+    // ==================== K. SCHOOL FEES & DUES ====================
+    function isValidPayment(data) {
+      return isValidString(data.studentId, 1, 128) &&
+        isValidString(data.institutionId, 1, 128) &&
+        isValidString(data.paymentType, 2, 80) &&
+        isValidString(data.paymentDescription, 2, 240) &&
+        data.amount is number && data.amount >= 0 &&
+        isValidString(data.currency, 1, 12) &&
+        isValidString(data.academicSession, 4, 40) &&
+        isValidString(data.semester, 1, 40) &&
+        data.paymentStatus in ['PENDING', 'AWAITING_VERIFICATION', 'VERIFIED', 'REJECTED'] &&
+        (!('paymentReference' in data) || isValidString(data.paymentReference, 0, 120)) &&
+        (!('receiptUrl' in data) || isValidString(data.receiptUrl, 0, 1000)) &&
+        isValidAdminUidList(data) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        existing().studentId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming());
+      // Students can ONLY submit a payment reference to transition PENDING/REJECTED -> AWAITING_VERIFICATION;
+      // NEVER self-mark VERIFIED! Only admins can transition to VERIFIED.
+      allow update: if isSignedIn() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().amount == existing().amount &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().studentId == request.auth.uid &&
+            existing().paymentStatus in ['PENDING', 'REJECTED'] &&
+            incoming().paymentStatus == 'AWAITING_VERIFICATION' &&
+            isValidString(incoming().paymentReference, 4, 120) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentReference', 'paymentStatus', 'paymentDate', 'updatedAt'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(paymentId);
+    }
+
+    // ==================== L & M. ASSIGNMENTS & SUBMISSIONS ====================
+    match /assignments/{assignmentId} {
+      allow get: if isSignedIn() && isValidId(assignmentId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create: if isLecturer() &&
+        isValidId(assignmentId) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().title, 2, 200) &&
+        isValidString(incoming().description, 1, 5000) &&
+        isValidString(incoming().deadline, 4, 40) &&
+        incoming().maximumScore is int && incoming().maximumScore >= 1 &&
+        incoming().lecturerId == request.auth.uid &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isLecturer() &&
+        isValidId(assignmentId) &&
+        incoming().institutionId == existing().institutionId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isLecturer() && isValidId(assignmentId);
+    }
+
+    match /assignment_submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId) && (
+        existing().studentId == request.auth.uid || existing().lecturerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        resource.data.lecturerId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isSignedIn() &&
+        isValidId(submissionId) &&
+        incoming().studentId == request.auth.uid &&
+        isValidString(incoming().assignmentId, 1, 128) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().lecturerId, 1, 128) &&
+        isValidString(incoming().submissionText, 1, 20000) &&
+        incoming().status == 'SUBMITTED' &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().submittedAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() &&
+        isValidId(submissionId) &&
+        incoming().studentId == existing().studentId &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().submittedAt == existing().submittedAt &&
+        (
+          isLecturer() ||
+          (
+            existing().studentId == request.auth.uid &&
+            existing().status == 'SUBMITTED' &&
+            incoming().status == 'SUBMITTED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['submissionText', 'submittedFileUrl', 'submittedFileName', 'updatedAt'])
+          )
+        ) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(submissionId);
+    }
+
+    // ==================== N. ATTENDANCE ====================
+    match /attendance/{attendanceId} {
+      allow get: if isSignedIn() && isValidId(attendanceId) && (
+        existing().studentId == request.auth.uid || isLecturer()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        resource.data.recordedBy == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create, update: if isLecturer() &&
+        isValidId(attendanceId) &&
+        isValidString(incoming().studentId, 1, 128) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().courseId, 1, 128) &&
+        isValidString(incoming().courseCode, 2, 32) &&
+        isValidString(incoming().lectureId, 1, 128) &&
+        isValidString(incoming().attendanceDate, 4, 40) &&
+        incoming().attendanceStatus in ['PRESENT', 'ABSENT', 'EXCUSED'] &&
+        isValidString(incoming().recordedBy, 1, 128) &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().createdAt);
+      allow delete: if isAdmin() && isValidId(attendanceId);
+    }
+
+    // ==================== O. REMINDERS & NOTIFICATIONS ====================
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isSignedIn() &&
+        isValidId(notificationId) &&
+        (incoming().userId == request.auth.uid || isLecturer()) &&
+        isValidString(incoming().title, 1, 150) &&
+        isValidString(incoming().message, 1, 1000) &&
+        incoming().notificationType in ['LECTURE', 'EXAM', 'ASSIGNMENT', 'HANDOUT', 'RESULT', 'PAYMENT', 'READING', 'ANNOUNCEMENT'] &&
+        incoming().readStatus is bool &&
+        incoming().deliveryStatus in ['PENDING', 'DELIVERED', 'SCHEDULED'] &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isSignedIn() &&
+        isValidId(notificationId) &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            incoming().userId == existing().userId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().readStatus is bool &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['readStatus', 'deliveryStatus'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // ==================== S. SYSTEM SETTINGS ====================
+    match /system_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn() && resource.data.institutionId is string;
+      allow create, update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().academicSession, 4, 40) &&
+        isValidString(incoming().activeSemester, 1, 40) &&
+        incoming().maxGpaScale is number && incoming().maxGpaScale >= 4 && incoming().maxGpaScale <= 10 &&
+        incoming().gradingScale is list && incoming().gradingScale.size() >= 1 && incoming().gradingScale.size() <= 20 &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isSuperAdmin() && isValidId(settingId);
+    }
+
+    // ==================== SUPPORT TICKETS & AUDIT LOGS ====================
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (
+        existing().studentId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isSignedIn() &&
+        isValidId(ticketId) &&
+        incoming().studentId == request.auth.uid &&
+        isValidString(incoming().institutionId, 1, 128) &&
+        isValidString(incoming().subject, 2, 160) &&
+        incoming().category in ['ACADEMIC', 'TECHNICAL', 'FEES', 'GENERAL'] &&
+        isValidString(incoming().message, 5, 4000) &&
+        incoming().status == 'OPEN' &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isAdmin() &&
+        isValidId(ticketId) &&
+        incoming().studentId == existing().studentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['OPEN', 'IN_REVIEW', 'RESOLVED'] &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isSignedIn() && (
+        isBootstrapEmail() ||
+        (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+      );
+      allow create: if isLecturer() &&
+        isValidId(logId) &&
+        incoming().actorUid == request.auth.uid &&
+        isValidString(incoming().action, 2, 120) &&
+        isValidString(incoming().targetCollection, 2, 80) &&
+        isValidString(incoming().details, 1, 1000) &&
+        isValidAdminUidList(incoming()) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+  }
+}

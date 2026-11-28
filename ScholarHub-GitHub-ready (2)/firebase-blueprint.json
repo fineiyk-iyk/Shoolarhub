@@ -1,0 +1,657 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated platform user (Super Admin, Institution Admin, Lecturer, or Student).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "profilePhoto": { "type": "string" },
+        "matricNumber": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "facultyId": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "programme": { "type": "string" },
+        "level": { "type": "string" },
+        "academicSession": { "type": "string" },
+        "semester": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "INSTITUTION_ADMIN", "LECTURER", "STUDENT"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "email", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "Institution": {
+      "title": "Institution",
+      "description": "University, polytechnic, or college record.",
+      "type": "object",
+      "properties": {
+        "institutionName": { "type": "string" },
+        "institutionCode": { "type": "string" },
+        "institutionLogo": { "type": "string" },
+        "address": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "academicSessions": { "type": "array" },
+        "activeSession": { "type": "string" },
+        "activeSemester": { "type": "string" },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["institutionName", "institutionCode", "activeSession", "createdAt", "updatedAt"]
+    },
+    "Faculty": {
+      "title": "Faculty",
+      "description": "Academic faculty within an institution.",
+      "type": "object",
+      "properties": {
+        "facultyName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "buildingName": { "type": "string" },
+        "deanName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["facultyName", "institutionId", "createdAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Academic department belonging to a faculty and institution.",
+      "type": "object",
+      "properties": {
+        "departmentName": { "type": "string" },
+        "facultyId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "hodName": { "type": "string" },
+        "officeLocation": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentName", "facultyId", "institutionId", "createdAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Academic course offered in a department.",
+      "type": "object",
+      "properties": {
+        "courseCode": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "courseDescription": { "type": "string" },
+        "creditUnit": { "type": "integer" },
+        "institutionId": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "facultyId": { "type": "string" },
+        "level": { "type": "string" },
+        "semester": { "type": "string" },
+        "academicSession": { "type": "string" },
+        "lecturerIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseCode", "courseTitle", "creditUnit", "institutionId", "departmentId", "level", "semester", "academicSession", "createdAt"]
+    },
+    "CourseRegistration": {
+      "title": "CourseRegistration",
+      "description": "Student semester course registration record.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "creditUnit": { "type": "integer" },
+        "academicSession": { "type": "string" },
+        "semester": { "type": "string" },
+        "status": { "type": "string", "enum": ["REGISTERED", "DROPPED"] },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "institutionId", "courseId", "courseCode", "courseTitle", "creditUnit", "academicSession", "semester", "status", "createdAt", "updatedAt"]
+    },
+    "Lecturer": {
+      "title": "Lecturer",
+      "description": "Lecturer profile and office directory details.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "profilePhoto": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "officeLocation": { "type": "string" },
+        "officeHours": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email", "departmentId", "institutionId", "createdAt"]
+    },
+    "Lecture": {
+      "title": "Lecture",
+      "description": "Scheduled lecture timetable entry.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "lecturerId": { "type": "string" },
+        "lecturerName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "dayOfWeek": { "type": "string" },
+        "lectureDate": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "building": { "type": "string" },
+        "hall": { "type": "string" },
+        "roomNumber": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "level": { "type": "string" },
+        "semester": { "type": "string" },
+        "academicSession": { "type": "string" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "RESCHEDULED", "CANCELLED"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseCode", "courseTitle", "lecturerName", "institutionId", "dayOfWeek", "lectureDate", "startTime", "endTime", "building", "hall", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Examination": {
+      "title": "Examination",
+      "description": "Scheduled course examination record.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "examDate": { "type": "string" },
+        "examEpochMillis": { "type": "integer" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "building": { "type": "string" },
+        "hall": { "type": "string" },
+        "seatNumber": { "type": "string" },
+        "examinationType": { "type": "string" },
+        "examinationInstructions": { "type": "string" },
+        "academicSession": { "type": "string" },
+        "semester": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseCode", "courseTitle", "institutionId", "examDate", "examEpochMillis", "startTime", "endTime", "building", "hall", "examinationType", "academicSession", "semester", "createdAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Quiz, test, CA, or examination assessment without exposed answer key.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "lecturerId": { "type": "string" },
+        "assessmentTitle": { "type": "string" },
+        "assessmentType": { "type": "string", "enum": ["QUIZ", "TEST", "CA", "EXAMINATION"] },
+        "questions": { "type": "array" },
+        "durationMinutes": { "type": "integer" },
+        "totalMarks": { "type": "integer" },
+        "passMarks": { "type": "integer" },
+        "deadline": { "type": "string" },
+        "published": { "type": "boolean" },
+        "answersReleased": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseCode", "institutionId", "lecturerId", "assessmentTitle", "assessmentType", "questions", "durationMinutes", "totalMarks", "passMarks", "deadline", "published", "answersReleased", "createdAt"]
+    },
+    "AssessmentAnswerKey": {
+      "title": "AssessmentAnswerKey",
+      "description": "Protected answer key for an assessment, readable by lecturers/admins or students after submission and release.",
+      "type": "object",
+      "properties": {
+        "assessmentId": { "type": "string" },
+        "correctAnswers": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assessmentId", "correctAnswers", "updatedAt"]
+    },
+    "AssessmentSubmission": {
+      "title": "AssessmentSubmission",
+      "description": "Student assessment attempt and grading record.",
+      "type": "object",
+      "properties": {
+        "assessmentId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "courseId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "lecturerId": { "type": "string" },
+        "assessmentTitle": { "type": "string" },
+        "assessmentType": { "type": "string" },
+        "answers": { "type": "object" },
+        "totalMarks": { "type": "integer" },
+        "obtainedMarks": { "type": "integer" },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "SUBMITTED", "GRADED"] },
+        "lecturerFeedback": { "type": "string" },
+        "adminUids": { "type": "array" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assessmentId", "studentId", "courseId", "institutionId", "lecturerId", "assessmentTitle", "assessmentType", "totalMarks", "obtainedMarks", "status", "createdAt", "updatedAt"]
+    },
+    "ResultRecord": {
+      "title": "ResultRecord",
+      "description": "Official institutional result or student personal score estimate.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "continuousAssessmentScore": { "type": "number" },
+        "examinationScore": { "type": "number" },
+        "totalScore": { "type": "number" },
+        "grade": { "type": "string" },
+        "gradePoint": { "type": "number" },
+        "creditUnit": { "type": "integer" },
+        "academicSession": { "type": "string" },
+        "semester": { "type": "string" },
+        "recordSource": { "type": "string", "enum": ["OFFICIAL", "PERSONAL_ESTIMATE"] },
+        "publicationStatus": { "type": "string", "enum": ["DRAFT", "PUBLISHED"] },
+        "adminUids": { "type": "array" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "institutionId", "courseId", "courseCode", "courseTitle", "continuousAssessmentScore", "examinationScore", "totalScore", "grade", "gradePoint", "creditUnit", "academicSession", "semester", "recordSource", "publicationStatus", "createdAt", "updatedAt"]
+    },
+    "Handout": {
+      "title": "Handout",
+      "description": "Course handout and study material.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "semester": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "fileUrl": { "type": "string" },
+        "inlineContent": { "type": "string" },
+        "fileType": { "type": "string" },
+        "fileSize": { "type": "integer" },
+        "uploadedBy": { "type": "string" },
+        "uploaderName": { "type": "string" },
+        "accessLevel": { "type": "string", "enum": ["INSTITUTION", "DEPARTMENT", "COURSE"] },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseCode", "institutionId", "semester", "title", "fileUrl", "fileType", "fileSize", "uploadedBy", "uploaderName", "accessLevel", "uploadedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "School fees, faculty dues, departmental dues, and verified payments.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "paymentType": { "type": "string" },
+        "paymentDescription": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "academicSession": { "type": "string" },
+        "semester": { "type": "string" },
+        "paymentReference": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "AWAITING_VERIFICATION", "VERIFIED", "REJECTED"] },
+        "paymentDate": { "type": "string" },
+        "deadline": { "type": "string" },
+        "receiptUrl": { "type": "string" },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "institutionId", "paymentType", "paymentDescription", "amount", "currency", "academicSession", "semester", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Course assignment published by lecturer.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "instructions": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "deadline": { "type": "string" },
+        "maximumScore": { "type": "integer" },
+        "lecturerId": { "type": "string" },
+        "lecturerName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseCode", "institutionId", "title", "description", "deadline", "maximumScore", "lecturerId", "createdAt"]
+    },
+    "AssignmentSubmission": {
+      "title": "AssignmentSubmission",
+      "description": "Student assignment submission and lecturer grading.",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "lecturerId": { "type": "string" },
+        "submittedFileUrl": { "type": "string" },
+        "submittedFileName": { "type": "string" },
+        "submissionText": { "type": "string" },
+        "score": { "type": "integer" },
+        "feedback": { "type": "string" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "GRADED"] },
+        "adminUids": { "type": "array" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assignmentId", "studentId", "institutionId", "lecturerId", "submissionText", "status", "submittedAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Student course lecture attendance record.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "lectureId": { "type": "string" },
+        "attendanceDate": { "type": "string" },
+        "attendanceStatus": { "type": "string", "enum": ["PRESENT", "ABSENT", "EXCUSED"] },
+        "recordedBy": { "type": "string" },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "institutionId", "courseId", "courseCode", "lectureId", "attendanceDate", "attendanceStatus", "recordedBy", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app and scheduled reminder notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "notificationType": { "type": "string", "enum": ["LECTURE", "EXAM", "ASSIGNMENT", "HANDOUT", "RESULT", "PAYMENT", "READING", "ANNOUNCEMENT"] },
+        "relatedRecordId": { "type": "string" },
+        "scheduledAt": { "type": "string" },
+        "readStatus": { "type": "boolean" },
+        "deliveryStatus": { "type": "string", "enum": ["PENDING", "DELIVERED", "SCHEDULED"] },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "notificationType", "readStatus", "deliveryStatus", "createdAt"]
+    },
+    "ReadingTracker": {
+      "title": "ReadingTracker",
+      "description": "Student personal reading goal and progress tracker.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "readingTitle": { "type": "string" },
+        "goalType": { "type": "string", "enum": ["DAILY", "WEEKLY"] },
+        "targetPages": { "type": "integer" },
+        "completedPages": { "type": "integer" },
+        "completedChapters": { "type": "integer" },
+        "minutesSpent": { "type": "integer" },
+        "targetDate": { "type": "string" },
+        "progressPercentage": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED"] },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "readingTitle", "goalType", "targetPages", "completedPages", "targetDate", "progressPercentage", "status", "createdAt", "updatedAt"]
+    },
+    "PersonalNote": {
+      "title": "PersonalNote",
+      "description": "Student personal study note organized by course.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "title", "content", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Student personal academic calendar event.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["LECTURE", "EXAM", "ASSIGNMENT", "REGISTRATION", "SCHOOL_EVENT", "PERSONAL"] },
+        "reminderEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "title", "eventDate", "startTime", "endTime", "eventType", "reminderEnabled", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Institution-wide academic configuration and grading scale.",
+      "type": "object",
+      "properties": {
+        "institutionId": { "type": "string" },
+        "academicSession": { "type": "string" },
+        "activeSemester": { "type": "string" },
+        "maxGpaScale": { "type": "number" },
+        "gradingScale": { "type": "array" },
+        "notificationSettings": { "type": "object" },
+        "applicationSettings": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["institutionId", "academicSession", "activeSemester", "maxGpaScale", "gradingScale", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Student help, complaint, or technical support request.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "subject": { "type": "string" },
+        "category": { "type": "string", "enum": ["ACADEMIC", "TECHNICAL", "FEES", "GENERAL"] },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "RESOLVED"] },
+        "adminResponse": { "type": "string" },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "institutionId", "subject", "category", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative activity audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetCollection", "details", "createdAt"]
+    },
+    "ImportantDocument": {
+      "title": "ImportantDocument",
+      "description": "Student personal academic document vault record.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileUri": { "type": "string" },
+        "fileSize": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "title", "category", "fileName", "fileUri", "createdAt"]
+    },
+    "FavoriteMaterial": {
+      "title": "FavoriteMaterial",
+      "description": "Student saved favorite handout reference.",
+      "type": "object",
+      "properties": {
+        "materialId": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "title": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["materialId", "courseCode", "title", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Singleton bootstrap marker preventing duplicate first-admin claims."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Trusted admin role registry for Super Admins and Institution Admins."
+    },
+    "/lecturer_roles/{lecturerUid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Trusted lecturer role registry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles with PII isolated to owner and admins."
+    },
+    "/institutions/{institutionId}": {
+      "schema": { "$ref": "#/entities/Institution" },
+      "description": "Academic institutions managed by admins."
+    },
+    "/faculties/{facultyId}": {
+      "schema": { "$ref": "#/entities/Faculty" },
+      "description": "Academic faculties scoped by institutionId."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Academic departments scoped by institutionId and facultyId."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Courses offered by departments."
+    },
+    "/course_registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/CourseRegistration" },
+      "description": "Student course enrollments."
+    },
+    "/lecturers/{lecturerId}": {
+      "schema": { "$ref": "#/entities/Lecturer" },
+      "description": "Lecturer directory profiles."
+    },
+    "/lectures/{lectureId}": {
+      "schema": { "$ref": "#/entities/Lecture" },
+      "description": "Lecture timetable entries."
+    },
+    "/examinations/{examId}": {
+      "schema": { "$ref": "#/entities/Examination" },
+      "description": "Examination timetable entries."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Published assessments without exposed correct answers."
+    },
+    "/assessments/{assessmentId}/answer_keys/{keyId}": {
+      "schema": { "$ref": "#/entities/AssessmentAnswerKey" },
+      "description": "Protected answer keys readable only by lecturers/admins or after student submission & release."
+    },
+    "/assessment_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/AssessmentSubmission" },
+      "description": "Student assessment attempts and scores."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/ResultRecord" },
+      "description": "Official results and student personal score estimates."
+    },
+    "/handouts/{materialId}": {
+      "schema": { "$ref": "#/entities/Handout" },
+      "description": "Study materials and lecture handouts."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Student school fees, departmental dues, and verified payments."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Course assignments."
+    },
+    "/assignment_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/AssignmentSubmission" },
+      "description": "Student assignment submissions and grades."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Student lecture attendance records."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User notifications and scheduled reminders."
+    },
+    "/users/{userId}/reading_trackers/{trackerId}": {
+      "schema": { "$ref": "#/entities/ReadingTracker" },
+      "description": "Student personal reading goals and progress."
+    },
+    "/users/{userId}/personal_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PersonalNote" },
+      "description": "Student personal study notes."
+    },
+    "/users/{userId}/calendar_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Student personal academic calendar events."
+    },
+    "/users/{userId}/important_documents/{docId}": {
+      "schema": { "$ref": "#/entities/ImportantDocument" },
+      "description": "Student personal document vault."
+    },
+    "/users/{userId}/favorite_materials/{materialId}": {
+      "schema": { "$ref": "#/entities/FavoriteMaterial" },
+      "description": "Student saved favorite handouts."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Institution academic settings and grading scales."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Student help and support tickets."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative audit logs."
+    }
+  }
+}

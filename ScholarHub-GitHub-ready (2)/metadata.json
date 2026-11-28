@@ -1,0 +1,6 @@
+{
+  "name": "ScholarHub",
+  "description": "A complete student academic companion and management app for courses, timetables, exams, assessments, fees, GPA tracking, study goals, and campus life.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
