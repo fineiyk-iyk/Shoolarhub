@@ -1,41 +1,33 @@
 {
   "project_info": {
-    "project_number": "454590218141",
-    "project_id": "gen-lang-client-0845397500",
-    "storage_bucket": "gen-lang-client-0845397500.firebasestorage.app"
+    "project_number": "1018994911170",
+    "project_id": "hypnic-bulwark-pzp2g",
+    "storage_bucket": "hypnic-bulwark-pzp2g.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:454590218141:android:6fba7d244ea4c5aea57974",
+        "mobilesdk_app_id": "1:1018994911170:android:1499be7cfd93d192f1d85b",
         "android_client_info": {
           "package_name": "com.aistudio.scholarhub.xkpqmv"
         }
       },
       "oauth_client": [
         {
-          "client_id": "454590218141-6bsuhklunm5l4tm6ibi4qp8gdrd32imt.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.aistudio.scholarhub.xkpqmv",
-            "certificate_hash": "a1c991457a62b4729c486cd8b20ec3a678cfef03"
-          }
-        },
-        {
-          "client_id": "454590218141-dgdb803o549p4nhp2irlndn59vvv7oup.apps.googleusercontent.com",
+          "client_id": "1018994911170-hvbknud8c77p08k7hq5vpig0a6spgmhp.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyCezjMz_he1m19ss3Myp8lKHYLkwU-QuiI"
+          "current_key": "AIzaSyCv41O3QbERMd3IQO90ea0PyLNXP6IrVU0"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "454590218141-dgdb803o549p4nhp2irlndn59vvv7oup.apps.googleusercontent.com",
+              "client_id": "1018994911170-hvbknud8c77p08k7hq5vpig0a6spgmhp.apps.googleusercontent.com",
               "client_type": 3
             }
           ]
