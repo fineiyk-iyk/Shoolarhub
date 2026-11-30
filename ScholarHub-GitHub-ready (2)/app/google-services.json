@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "346592951477",
+    "project_id": "schoolarhub-e73d7",
+    "storage_bucket": "schoolarhub-e73d7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:346592951477:android:10357239e220fde32152fc",
+        "android_client_info": {
+          "package_name": "com.aistudio.scholarhub.xkpqmv"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "346592951477-q3tvqal7nee43srueotnq04jkcuklvee.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSbUkRABa9_o5TIYsFlBiP0A6eaOFfYFI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "346592951477-q3tvqal7nee43srueotnq04jkcuklvee.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
